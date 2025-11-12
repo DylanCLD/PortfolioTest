@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portfolio :: [root]</title>
+    <!-- 
+      Pas de Tailwind ici, le style "hacker" rétro est mieux servi 
+      par du CSS personnalisé.
+    -->
+    <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --black: #0d0d0d;
+            --green: #39FF14;
+            --dark-green: #008f11;
+            --dark-grey: #1a1a1a;
+        }
+
+        /* Thèmes de couleur */
+        .theme-green {
+            --green: #39FF14;
+            --dark-green: #008f11;
+        }
+        .theme-amber {
+            --green: #FFC20A;
+            --dark-green: #b48a00;
+        }
+        .theme-blue {
+            --green: #00BFFF;
+            --dark-green: #007399;
+        }
+
+        /* Effet de pluie binaire (Matrix) */
+        body {
+            background-color: var(--black);
+            color: var(--green);
+            font-family: 'Source Code Pro', monospace;
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* Empêche les barres de défilement sur le corps */
+        }
+
+        #matrix-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Derrière tout le reste */
+            opacity: 0.3;
+        }
+
+        /* Effet de scanlines (vieil écran) */
+        body::after {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.3) 0px,
+                rgba(0, 0, 0, 0.3) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+            z-index: 100;
+            pointer-events: none; /* Laisse passer les clics */
+        }
+
+        /* Fenêtre principale du terminal */
+        .terminal-window {
+            width: clamp(300px, 90vw, 1000px); /* Responsive */
+            height: 85vh;
+            background: rgba(10, 10, 10, 0.85); /* Fond semi-transparent */
+            border: 1px solid #333;
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.15);
+            backdrop-filter: blur(5px); /* Effet de verre dépoli */
+            margin: 5vh auto;
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .terminal-header {
+            background: #222;
+            padding: 8px 12px;
+            border-bottom: 1px solid #333;
+            text-align: center;
+            position: relative;
+        }
+
+        .terminal-header span {
+            color: #ccc;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        .terminal-header .buttons {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            gap: 6px;
+        }
+
+        .terminal-header .btn {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #555;
+        }
+        .btn.close { background: #ff5f56; }
+        .btn.min { background: #ffbd2e; }
+        .btn.max { background: #27c93f; }
+
+        /* Corps du terminal (là où le texte apparaît) */
+        .terminal-body {
+            flex-grow: 1;
+            padding: 15px;
+            overflow-y: auto; /* Permet de scroller si le contenu est trop long */
+            /* Fait en sorte que le scroll soit fluide */
+            scroll-behavior: smooth;
+        }
+        
+        /* Personnalisation de la barre de défilement */
+        .terminal-body::-webkit-scrollbar {
+            width: 8px;
+        }
+        .terminal-body::-webkit-scrollbar-track {
+            background: var(--dark-grey);
+        }
+        .terminal-body::-webkit-scrollbar-thumb {
+            background: var(--dark-green);
+            border-radius: 4px;
+        }
+        .terminal-body::-webkit-scrollbar-thumb:hover {
+            background: var(--green);
+        }
+
+        /* Ligne de commande (en bas) */
+        .prompt-line {
+            display: flex;
+            align-items: center;
+            padding: 0 15px 15px 15px; /* Padding uniquement en bas */
+            flex-shrink: 0;
+        }
+
+        .prompt-user {
+            color: var(--green);
+            font-weight: bold;
+            margin-right: 8px;
+            text-shadow: 0 0 5px var(--green);
+        }
+
+        #command-input {
+            background: transparent;
+            border: none;
+            color: var(--green);
+            font-family: 'Source Code Pro', monospace;
+            font-size: 1em;
+            width: 100%;
+            outline: none;
+            text-shadow: 0 0 5px var(--green);
+        }
+
+        /* Formatage de la sortie */
+        #output pre {
+            margin: 0 0 10px 0;
+            white-space: pre-wrap; /* Respecte les sauts de ligne */
+            word-wrap: break-word; /* Coupe les mots trop longs */
+            color: #eee; /* Couleur de base du texte */
+            font-size: 0.95em;
+        }
+
+        /* Style pour les "commandes" que l'utilisateur a tapées */
+        .output-user {
+            color: var(--green) !important;
+            font-weight: bold;
+        }
+
+        /* Style pour les titres de section */
+        .output-title {
+            color: var(--green) !important;
+            font-weight: bold;
+            font-size: 1.2em !important;
+            text-shadow: 0 0 8px var(--green);
+            border-bottom: 1px dashed var(--dark-green);
+            padding-bottom: 5px;
+            margin-bottom: 15px !important;
+        }
+
+        /* Style pour les commandes IA ✨ */
+        .ai-command {
+            color: var(--green);
+            text-shadow: 0 0 5px var(--green);
+            font-weight: bold;
+        }
+
+        /* Style pour les liens */
+        #output a {
+            color: var(--green);
+            text-decoration: underline;
+            text-shadow: 0 0 5px var(--green);
+        }
+        #output a:hover {
+            background: var(--green);
+            color: var(--black);
+            text-shadow: none;
+        }
+
+        /* --- NOUVEAU : Styles pour la Pop-up --- */
+        .image-link { /* Style pour le lien "Voir screenshot" */
+            color: var(--green);
+            text-decoration: underline;
+            text-shadow: 0 0 5px var(--green);
+            cursor: pointer;
+        }
+        .image-link:hover {
+            background: var(--green);
+            color: var(--black);
+            text-shadow: none;
+        }
+
+        .popup-window {
+            display: none; /* Caché par défaut */
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: clamp(300px, 70vw, 640px);
+            background: rgba(20, 20, 20, 0.95);
+            border: 1px solid var(--green);
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.2); /* Ombre verte adoucie */
+            backdrop-filter: blur(8px);
+            z-index: 200;
+            border-radius: 8px;
+            overflow: hidden;
+            font-family: 'Source Code Pro', monospace;
+        }
+        .popup-header {
+            background: var(--dark-green);
+            color: var(--black);
+            padding: 8px 12px;
+            cursor: move; /* Pour le déplacement */
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none; /* Empêche la sélection du texte */
+        }
+        .popup-title {
+            font-weight: bold;
+            color: var(--black);
+        }
+        .popup-close {
+            background: transparent;
+            border: none;
+            color: var(--black);
+            font-size: 1.5em;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0 5px;
+        }
+        .popup-close:hover {
+            color: #ff5f56;
+        }
+        .popup-body {
+            padding: 10px;
+            background: var(--black);
+        }
+        .popup-body img {
+            width: 100%;
+            height: auto;
+            display: block;
+            border: 1px solid #333;
+        }
+    </style>
+</head>
+<body class="theme-green"> <!-- Classe de thème par défaut -->
+
+    <!-- Le canevas pour l'effet de pluie binaire -->
+    <canvas id="matrix-canvas"></canvas>
+
+    <!-- La fenêtre du terminal -->
+    <div class="terminal-window">
+        <!-- Faux en-tête de fenêtre -->
+        <div class="terminal-header">
+            <div class="buttons">
+                <div class="btn close"></div>
+                <div class="btn min"></div>
+                <div class="btn max"></div>
+            </div>
+            <span>root@portfolio - /home/</span>
+        </div>
+
+        <!-- Le corps principal où le texte s'affiche -->
+        <div class="terminal-body" id="terminal-body">
+            <div id="output"></div>
+        </div>
+        
+        <!-- La ligne de commande où l'utilisateur tape -->
+        <div class="prompt-line">
+            <span class="prompt-user">user@portfolio:~$</span>
+            <input type="text" id="command-input" autofocus autocomplete="off">
+        </div>
+    </div>
+
+    <!-- --- NOUVEAU : Fenêtre Pop-up pour les Images --- -->
+    <div id="image-popup" class="popup-window">
+        <div class="popup-header" id="popup-header">
+            <span class="popup-title">Image Viewer</span>
+            <button class="popup-close" id="popup-close-btn">&times;</button>
+        </div>
+        <div class="popup-body">
+            <img id="popup-img" src="" alt="Aperçu du projet">
+        </div>
+    </div>
+
+    <script>
+        // --- LOGIQUE DU TERMINAL ---
+
+        const output = document.getElementById('output');
+        const input = document.getElementById('command-input');
+        const terminalBody = document.getElementById('terminal-body');
+
+        // --- MODIFIEZ CE CONTENU ---
+        // C'est ici que vous mettez vos informations de portfolio.
+        // Utilisez ` (backticks) pour les sauts de ligne faciles.
+        const content = {
+            welcome: `
+Système initialisé. Bienvenue sur mon portfolio.
+Connexion sécurisée établie... OK.
+--------------------------------------------------
+Tapez 'help' pour la liste des commandes.
+Tapez 'ls' pour voir les fichiers.
+`,
+            help: `
+Commandes disponibles :
+  'ls'          - [ Lister les fichiers (sections) ]
+  'cat [file]'  - [ Lire le contenu d'un fichier ]
+                  (ex: cat about.txt)
+  'theme [color]' - [ Changer le thème (green, amber, blue) ]
+                  (ex: theme blue)
+  'banner'      - [ Afficher la bannière de bienvenue ]
+  'whoami'      - [ Afficher l'utilisateur actuel ]
+  'clear'       - [ Effacer l'écran du terminal ]
+  'help'        - [ Afficher ce message d'aide ]
+
+<span class="ai-command">Commandes IA ✨:</span>
+  'chat [question]' - [ Discuter avec mon assistant IA (ex: chat quels sont tes hobbies ?) ]
+  'idea-gen [techs]' - [ Générer une idée de projet (ex: idea-gen python react) ]
+`,
+            error: (cmd) => `
+Erreur : Commande non reconnue : '${cmd}'
+Tapez 'help' pour la liste des commandes.
+`,
+            catError: (file) => `
+cat: ${file}: Aucun fichier ou dossier de ce type
+`
+        };
+        
+        // Pseudo-système de fichiers
+        const files = {
+            'about.txt': `
+<span class="output-title">>>> À PROPOS DE MOI (about.txt)</span>
+Bonjour ! Je suis Dylan Clochard, étudiant en Bachelor Informatique (2e année) à l'ESGI.
+
+Je suis motivé et passionné par le développement web et les technologies logicielles. Curieux et rigoureux, je cherche constamment à améliorer mes compétences techniques et à apprendre de nouvelles technologies. 
+        
+Mon rythme d'alternance (3 jours en entreprise / 2 jours en formation) me permet de mettre en pratique mes acquis tout en développant mon expertise sur des projets concrets.
+
+Mon expérience récente inclut un stage en développement IA chez I-Avantage (Sept-Nov 2025), axé sur le backend, la gestion de serveurs, Python et l'IA.
+`,
+            'projects.md': `
+<span class="output-title">>>> MES PROJETS (projects.md)</span>
+Voici quelques-uns de mes projets personnels et académiques :
+
+<span class="output-user">'Gestion de BDD - FiveM' (SQL)</span>
+  - Description : Création et gestion de bases de données pour un serveur de jeu FiveM.
+  - Lien : <a class="image-link" data-image-src="img/img1.png" data-image-title="Aperçu Projet FiveM">[ Voir le screenshot (exemple) ]</a>
+
+<span class="output-user">'Solution de gestion de stock' (HTML/CSS/JS)</span>
+  - Description : Une application web simple pour le suivi des stocks.
+  - Lien : <a href="https://github.com/dylanclochard" target="_blank">[github.com/dylanclochard]</a> (Lien à mettre à jour)
+
+<span class="output-user">'Blog 3-Tier' (HTML/CSS/PHP/JS/SQL)</span>
+  - Description : Un blog complet construit sur une architecture 3-Tier.
+  - Lien : <a href="https://github.com/dylanclochard" target="_blank">[github.com/dylanclochard]</a> (Lien à mettre à jour)
+        
+<span class="output-user">'Serveur Garry's Mod' (Glua/SQLite)</span>
+  - Description : Développement et configuration d'un serveur de jeu Garry's Mod.
+  - Lien : <a href="https://github.com/dylanclochard" target="_blank">[github.com/dylanclochard]</a> (Lien à mettre à jour)
+
+<span class="output-user">'Application Gestion d'Inventaire' (Dart)</span>
+  - Description : Application sur tablette pour la gestion d'inventaire.
+  - Lien : <a href="https://github.com/dylanclochard" target="_blank">[github.com/dylanclochard]</a> (Lien à mettre à jour)
+
+<span class="output-user">'Jeu vidéo (En cours)'</span>
+  - Description : Participation au développement d'un jeu vidéo en tant que responsable et développeur.
+  - Lien : <a href="https://github.com/dylanclochard" target="_blank">[github.com/dylanclochard]</a> (Lien à mettre à jour)
+`,
+            'skills.info': `
+<span class="output-title">>>> COMPÉTENCES (skills.info)</span>
+NIVEAU AVANCÉ :
+  - Python (consolidé à l'ESGI, expertise en IA)
+  - SQL (pratique sur jeux et sites web)
+
+NIVEAU INTERMÉDIAIRE :
+  - HTML5 / CSS3 / JavaScript
+  - Go
+
+BASES & NOTIONS :
+  - PHP (acquis à l'ESGI)
+  - C (connaissances solides ESGI)
+  - Luau (scripts pour Roblox)
+  - Dart (application tablette)
+`,
+            'contact.me': `
+<span class="output-title">>>> CONTACT & RÉSEAUX (contact.me)</span>
+Prêt à démarrer un projet ou à discuter ? Contactez-moi.
+
+  - Email    : <a href="mailto:Dylanclochard@gmail.com">Dylanclochard@gmail.com</a>
+  - LinkedIn : <a href="https://linkedin.com/in/dylan-clochard" target="_blank">linkedin.com/in/dylan-clochard</a> (Lien à mettre à jour)
+  - GitHub   : <a href="https://github.com/dylanclochard" target="_blank">github.com/dylanclochard</a> (Lien à mettre à jour)
+  - Tél      : +33 7 83 61 12 09
+  - Adresse  : 23 Rue de Cuques, Aix-En-Provence
+`,
+            'ai.bot': `
+<span class="output-title">>>> ASSISTANT IA (ai.bot)</span>
+Bonjour. Je suis l'assistant IA de Dylan Clochard.
+
+Je suis entraîné sur les informations de ce portfolio (about.txt, skills.info).
+Posez-moi une question en utilisant la commande :
+
+<span class="output-user">chat [votre question]</span>
+
+Exemple: <span class="output-user">chat quelle est ton expérience avec Python ?</span>
+`
+        };
+        // --- NOUVEAU : Listes pour l'auto-complétion ---
+        const commands = ['help', 'ls', 'cat', 'theme', 'banner', 'whoami', 'clear', 'sudo', 'chat', 'idea-gen'];
+        const fileList = Object.keys(files);
+        
+        // --- NOUVEAU : État pour l'auto-complétion (Tab) ---
+        let tabCycleBase = null; // Stocke l'input de base pour le cycle Tab
+        let tabIndex = 0;
+        // --- FIN DU CONTENU MODIFIABLE ---
+
+
+        // Garder le focus sur l'input
+        input.focus();
+        // --- MODIFICATION ---
+        // Ne focus l'input que si on clique sur le fond, pas sur un lien
+        terminalBody.addEventListener('click', (e) => {
+            // Si la cible (ce sur quoi on a cliqué) est un lien, un bouton, 
+            // ou notre lien-image, ne rien faire.
+            if (e.target.closest('a, button, .image-link')) {
+                return;
+            }
+            // Sinon, focus l'input
+            input.focus();
+        });
+        input.addEventListener('blur', () => input.focus()); // Toujours garder le focus
+        // --- FIN MODIFICATION ---
+
+
+        // Écouteur pour la touche "Entrée"
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                const command = input.value.trim(); // Pas de toLowerCase ici
+                
+                // Afficher la commande que l'utilisateur a tapée
+                if (command) {
+                    printToOutput(`<span class="prompt-user">user@portfolio:~$</span> ${command}`, 'output-user');
+                }
+
+                // Gérer la commande
+                handleCommand(command);
+
+                // Vider l'input
+                input.value = '';
+                // Scroller en bas
+                scrollToBottom();
+
+                // Réinitialiser le cycle Tab
+                tabCycleBase = null;
+                tabIndex = 0;
+
+            } else if (e.key === 'Tab') {
+                // --- NOUVEAU : Logique d'auto-complétion (Tab) ---
+                e.preventDefault(); // Empêche de changer de focus
+
+                if (tabCycleBase === null) {
+                    // Démarre un nouveau cycle de complétion
+                    tabCycleBase = input.value;
+                    tabIndex = 0;
+                }
+
+                // Analyse l'input de base du cycle
+                const parts = tabCycleBase.split(' ').filter(Boolean);
+                const cmd = parts[0] ? parts[0].toLowerCase() : '';
+                
+                let partialText = '';
+                let searchSpace = [];
+                let isCompletingFile = false;
+
+                if (cmd === 'cat' && (parts.length > 1 || tabCycleBase.endsWith(' '))) {
+                    // On complète un nom de fichier pour 'cat'
+                    searchSpace = fileList;
+                    isCompletingFile = true;
+                    if (parts.length > 1) {
+                        partialText = parts[parts.length - 1]; // Le dernier mot
+                    } else {
+                        partialText = ''; // L'input est "cat ", on cherche tous les fichiers
+                    }
+                } else {
+                    // On complète une commande
+                    searchSpace = commands;
+                    isCompletingFile = false;
+                    partialText = cmd; // Le premier mot (ou le seul)
+                }
+
+                // Trouver les correspondances
+                const matches = searchSpace.filter(item => item.startsWith(partialText.toLowerCase()));
+
+                if (matches.length > 0) {
+                    // On a des correspondances, on applique le cycle
+                    const completion = matches[tabIndex % matches.length];
+                    
+                    // Reconstruire l'input
+                    if (isCompletingFile) {
+                        input.value = 'cat ' + completion;
+                    } else {
+                        input.value = completion;
+                    }
+                    
+                    tabIndex++; // Avance l'index pour le prochain cycle
+                } else {
+                    // Pas de match, on ne fait rien (le cycle reste mort)
+                }
+            } else {
+                // L'utilisateur tape une autre touche, on réinitialise le cycle Tab
+                tabCycleBase = null;
+                tabIndex = 0;
+            }
+        });
+
+        // Fonction pour gérer les commandes
+        async function handleCommand(command) {
+            const parts = command.split(' ').filter(Boolean); // Sépare la commande et les arguments
+            const cmd = parts[0] ? parts[0].toLowerCase() : '';
+            const args = parts.slice(1);
+
+            switch (cmd) {
+                case 'help':
+                    await typeText(content.help);
+                    break;
+                case 'banner':
+                    await typeText(content.welcome);
+                    break;
+                case 'ls':
+                    await typeText(Object.keys(files).join('\n'));
+                    break;
+                case 'cat':
+                    if (args.length === 0) {
+                        await typeText('Usage: cat [filename]');
+                    } else {
+                        const filename = args[0];
+                        if (filename in files) {
+                            await typeText(files[filename]);
+                        } else {
+                            await typeText(content.catError(filename));
+                        }
+                    }
+                    break;
+                case 'theme':
+                    const validThemes = ['green', 'amber', 'blue'];
+                    const theme = args[0] ? args[0].toLowerCase() : '';
+                    if (validThemes.includes(theme)) {
+                        document.body.className = 'theme-' + theme;
+                        await typeText(`Thème changé en '${theme}'.`);
+                    } else {
+                        await typeText('Usage: theme [green|amber|blue]');
+                    }
+                    break;
+                case 'whoami':
+                    await typeText('user');
+                    break;
+                case 'sudo':
+                    await typeText('sudo: permission refusée.');
+                    break;
+                // --- NOUVEAU : Commandes Gemini API ---
+                case 'chat':
+                    if (args.length === 0) {
+                        await typeText("Usage: chat [votre question]\nEx: chat quels sont tes hobbies ?");
+                        break;
+                    }
+                    const userQuery = args.join(' ');
+                    printToOutput('[IA en train de réfléchir...]', 'output-user'); // Feedback instantané
+                    
+                    // Créer le contexte pour l'IA
+                    const context = `
+                        À PROPOS DE MOI:
+                        ${stripHtml(files['about.txt'])}
+
+                        MES COMPÉTENCES:
+                        ${stripHtml(files['skills.info'])}
+                    `;
+                    const systemPrompt = `Tu es l'assistant IA de Dylan Clochard, le propriétaire de ce portfolio. Tu réponds aux questions sur Dylan en te basant CONCISTEMENT et BRIÈVEMENT sur ces informations: \n${context}\n Si la question sort de ce contexte, réponds poliment que tu ne peux parler que de Dylan Clochard.`;
+
+                    try {
+                        const response = await callGeminiAPI(userQuery, systemPrompt);
+                        await typeText(response);
+                    } catch (error) {
+                        await typeText(`[Erreur de l'IA] ${error.message}`);
+                    }
+                    break;
+
+                case 'idea-gen':
+                    if (args.length === 0) {
+                        await typeText('Usage: idea-gen [technologie 1] [technologie 2] ...');
+                        break;
+                    }
+                    const techs = args.join(', ');
+                    printToOutput('[IA en train de générer une idée...]', 'output-user'); // Feedback instantané
+                    
+                    const prompt = `Génère une idée de projet de développement web ou logiciel (en 3-4 phrases concises) qui utilise les technologies suivantes : ${techs}. Sois créatif et donne un nom au projet.`;
+                    
+                    try {
+                        const response = await callGeminiAPI(prompt); // Pas de system prompt ici
+                        await typeText(response);
+                    } catch (error) {
+                        await typeText(`[Erreur de l'IA] ${error.message}`);
+                    }
+                    break;
+                // --- FIN des Commandes Gemini API ---
+
+                case 'clear':
+                    output.innerHTML = '';
+                    break;
+                case '':
+                    // Ne rien faire si l'input est vide
+                    break;
+                default:
+                    await typeText(content.error(cmd));
+                    break;
+            }
+        }
+
+        // Fonction pour imprimer instantanément (pour la commande de l'utilisateur)
+        function printToOutput(text, classname = '') {
+            const p = document.createElement('pre');
+            p.innerHTML = text; // Utilise innerHTML pour interpréter les spans
+            if (classname) {
+                p.classList.add(classname);
+            }
+            output.appendChild(p);
+        }
+
+        // Fonction pour l'effet "machine à écrire"
+        function typeText(text) {
+            return new Promise((resolve) => {
+                const p = document.createElement('pre');
+                output.appendChild(p);
+                
+                let i = 0;
+                // Utilise innerHTML pour que les tags <span class="..."> soient interprétés
+                // Doit être prudent avec ce qui est passé ici (mais notre contenu est contrôlé)
+                
+                // Divise le texte en morceaux (texte normal ou tag HTML)
+                const regex = /(<[^>]+>|[^<]+)/g;
+                const parts = text.match(regex) || [];
+
+                let partIndex = 0;
+
+                function typeChar() {
+                    if (partIndex >= parts.length) {
+                        scrollToBottom();
+                        resolve();
+                        return;
+                    }
+                    
+                    let part = parts[partIndex];
+
+                    if (part.startsWith('<')) {
+                        // Si c'est un tag HTML, l'ajouter d'un coup
+                        p.innerHTML += part;
+                        partIndex++;
+                        typeChar(); // Appeler récursivement sans délai
+                    } else {
+                        // Si c'est du texte, le taper caractère par caractère
+                        if (i < part.length) {
+                            // --- MODIFICATION ---
+                            // Échapper les caractères HTML pour éviter de casser le DOM
+                            let char = part[i];
+                            if (char === '<') char = '&lt;';
+                            if (char === '>') char = '&gt;';
+                            p.innerHTML += char;
+                            // --- FIN MODIFICATION ---
+                            i++;
+                            scrollToBottom();
+                            setTimeout(typeChar, 5 + Math.random() * 10); // Délai de frappe
+                        } else {
+                            // Passer à la partie suivante
+                            i = 0;
+                            partIndex++;
+                            typeChar(); // Appeler récursivement sans délai
+                        }
+                    }
+                }
+                typeChar();
+            });
+        }
+
+        // Fonction pour scroller en bas du terminal
+        function scrollToBottom() {
+            terminalBody.scrollTop = terminalBody.scrollHeight;
+        }
+
+        // --- NOUVEAU : Fonction pour stripper le HTML (pour le prompt de l'IA) ---
+        function stripHtml(html) {
+            let doc = new DOMParser().parseFromString(html, 'text/html');
+            return doc.body.textContent || "";
+        }
+
+        // --- NOUVEAU : Logique d'appel à l'API Gemini avec Backoff ---
+        
+        /**
+         * Tente un fetch avec une stratégie d'attente exponentielle.
+         */
+        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+            try {
+                const response = await fetch(url, options);
+                if (!response.ok) {
+                    // Si on est "throttled" (trop de requêtes), on réessaie
+                    if (response.status === 429 && retries > 0) { 
+                        await new Promise(res => setTimeout(res, delay));
+                        return fetchWithBackoff(url, options, retries - 1, delay * 2);
+                    }
+                    throw new Error(`Erreur HTTP: ${response.status}`);
+                }
+                return response.json();
+            } catch (error) {
+                // Gérer les erreurs réseau
+                if (retries > 0) { 
+                    await new Promise(res => setTimeout(res, delay));
+                    return fetchWithBackoff(url, options, retries - 1, delay * 2);
+                }
+                throw error; // Échec final
+            }
+        }
+
+        /**
+         * Appelle l'API Gemini pour générer du contenu.
+         */
+        async function callGeminiAPI(prompt, systemInstructionText = null) {
+            // --- MODIFICATION CRITIQUE ---
+            // La clé API est laissée vide pour que l'environnement la fournisse.
+            const apiKey = ""; 
+            // --- FIN MODIFICATION CRITIQUE ---
+            
+            // Correction de l'URL de l'API
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+            };
+
+            // Ajoute les instructions système si elles sont fournies
+            if (systemInstructionText) {
+                payload.systemInstruction = {
+                    parts: [{ text: systemInstructionText }]
+                };
+            }
+
+            try {
+                const result = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const candidate = result.candidates?.[0];
+                if (candidate && candidate.content?.parts?.[0]?.text) {
+                    return candidate.content.parts[0].text;
+                } else {
+                    // Gérer les réponses vides ou mal formées
+                    throw new Error("Réponse de l'IA invalide ou vide.");
+                }
+            } catch (error) {
+                // Gérer les échecs de fetch ou de parsing
+                throw new Error(`Échec de la communication avec l'IA. ${error.message}`);
+            }
+        }
+
+        // --- FIN de la Logique API Gemini ---
+
+
+        // --- NOUVEAU : Logique de la Pop-up d'Image ---
+
+        const popup = document.getElementById('image-popup');
+        const popupHeader = document.getElementById('popup-header');
+        const popupTitle = popup.querySelector('.popup-title');
+        const popupImg = document.getElementById('popup-img');
+        const popupCloseBtn = document.getElementById('popup-close-btn');
+
+        let isDragging = false;
+        let offsetX, offsetY;
+
+        // Fonction pour ouvrir la popup
+        function openPopup(src, title) {
+            popupTitle.textContent = title;
+            popupImg.src = src;
+            popup.style.display = 'block';
+            // Centrer au cas où elle a été déplacée
+            popup.style.top = '50%';
+            popup.style.left = '50%';
+            popup.style.transform = 'translate(-50%, -50%)';
+        }
+
+        // Fonction pour fermer la popup
+        function closePopup() {
+            popup.style.display = 'none';
+            popupImg.src = ''; // Vider l'image
+        }
+
+        // Événement pour ouvrir (délégation)
+        terminalBody.addEventListener('click', function(e) {
+            // Utiliser .closest() pour trouver le lien, même si on clique sur le texte à l'intérieur
+            const link = e.target.closest('.image-link');
+            
+            if (link) {
+                e.preventDefault();
+                const src = link.dataset.imageSrc;
+                const title = link.dataset.imageTitle;
+                openPopup(src, title || 'Image Viewer');
+            }
+        });
+
+        // Événement pour fermer
+        popupCloseBtn.addEventListener('click', closePopup);
+
+        // Événements pour le déplacement (drag)
+        popupHeader.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            // Supprime le transform pour que top/left fonctionne en pixels absolus
+            popup.style.transform = 'none'; 
+            
+            // Calculer l'offset par rapport au coin supérieur gauche de la popup
+            const rect = popup.getBoundingClientRect();
+            offsetX = e.clientX - rect.left;
+            offsetY = e.clientY - rect.top;
+            
+            // Mettre la popup en position fixe par rapport à ses coordonnées actuelles
+            popup.style.left = `${rect.left}px`;
+            popup.style.top = `${rect.top}px`;
+            
+            // Empêcher la sélection de texte pendant le drag
+            e.preventDefault();
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            
+            popup.style.left = `${e.clientX - offsetX}px`;
+            popup.style.top = `${e.clientY - offsetY}px`;
+        });
+
+        document.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        // --- FIN de la Logique Pop-up ---
+
+
+        // Message de bienvenue au chargement
+        window.onload = async () => {
+            await typeText(content.welcome);
+            input.focus();
+        };
+
+
+        // --- LOGIQUE DE L'EFFET MATRIX (PLUIE BINAIRE) ---
+
+        const canvas = document.getElementById('matrix-canvas');
+        const ctx = canvas.getContext('2d');
+
+        // Ajuster la taille du canevas à la fenêtre
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Le seul caractère binaire : 0 et 1
+        const binary = "01";
+        
+        const fontSize = 16;
+        const columns = canvas.width / fontSize; // Nombre de colonnes
+
+        // 'drops' stocke la position Y actuelle de chaque colonne
+        let drops = [];
+        for (let x = 0; x < columns; x++) {
+            drops[x] = 1;
+        }
+
+        function drawMatrix() {
+            // Fond noir semi-transparent pour l'effet de "traînée"
+            ctx.fillStyle = 'rgba(13, 13, 13, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Récupère la couleur --green actuelle depuis le CSS
+            const style = getComputedStyle(document.body);
+            const matrixColor = style.getPropertyValue('--green');
+
+            ctx.fillStyle = matrixColor; // Couleur du texte
+            ctx.font = fontSize + 'px monospace';
+
+            // Parcourir chaque colonne
+            for (let i = 0; i < drops.length; i++) {
+                // Choisir aléatoirement 0 ou 1
+                const text = binary[Math.floor(Math.random() * binary.length)];
+                
+                // Dessiner le caractère
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                // Réinitialiser la goutte en haut de l'écran si elle sort
+                // avec une chance aléatoire pour un effet plus naturel
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+
+                // Incrémenter la position Y
+                drops[i]++;
+            }
+        }
+
+        // Lancer l'animation
+        setInterval(drawMatrix, 35); // 35ms est un bon équilibre
+
+        // Gérer le redimensionnement de la fenêtre
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            // Recalculer les colonnes
+            const newColumns = canvas.width / fontSize;
+            drops = [];
+            for (let x = 0; x < newColumns; x++) {
+                drops[x] = 1;
+            }
+        });
+
+    </script>
+</body>
+</html>
